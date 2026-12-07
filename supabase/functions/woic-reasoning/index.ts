@@ -2,7 +2,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireUser, jsonResponse } from "../_shared/auth.ts";
 import { requireWoicAccess } from "../_shared/woic-access.ts";
-import { createReviewAI, opinionSchema, comparisonSchema, PRIMARY_MODEL, SECONDARY_MODEL, ReviewGatewayError } from "./ai.ts";
+import { createReviewAI, opinionSchema, comparisonSchema, PRIMARY_MODEL, SECONDARY_MODEL, ReviewGatewayError, simulationSchema } from "./ai.ts";
 import { obj, rows, redact, validateRefs, reviewItems, supportedOutcome, type Row } from "./result.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -78,6 +78,34 @@ Deno.serve(async req => {
       if (error) throw new Error(error.message);
       const field = capability.includes("contradiction") ? "contradictions" : capability.includes("disagreement") ? "model_disagreements" : capability.includes("evidence") ? "missing_evidence" : "alternatives";
       if (!review || !reviewItems([review], [], field).some(i => i.id === itemId)) return jsonResponse({ error: "Review item not found" }, 404, corsHeaders);
+      const item = reviewItems([review], [], field).find(i => i.id === itemId)!;
+      if (capability === "reasoning.alternative.to_decision") {
+        const { data: decision, error: decisionError } = await db.from("woic_decisions").insert({ agency_id: agencyId, kind: "reasoning_alternative", subject_entity: "woic_reasoning_review", subject_id: reviewId, confidence: typeof item.confidence === "number" ? clamp(item.confidence) : null, reasoning: String(item.alternative ?? item.explanation ?? ""), alternative_options: [], risk: item.risk ? String(item.risk) : null, impact: null, outcome: "PENDING_HUMAN_REVIEW", source: { item_id: itemId, review_id: reviewId, trace_id: review.trace_id, requested_by: auth.user.id, evidence: item.evidence ?? [] } }).select("id").single();
+        if (decisionError && decisionError.code !== "23505") throw new Error(decisionError.message);
+        await db.from("woic_reasoning_review_actions").upsert({ agency_id: agencyId, review_id: reviewId, actor_id: auth.user.id, capability, item_id: itemId }, { onConflict: "review_id,capability,item_id", ignoreDuplicates: true });
+        return jsonResponse({ data: { status: "HUMAN_REVIEW_REQUIRED", decision_id: decision?.id ?? null, message: decision ? "Added to the decision queue for human review. Nothing was approved automatically." : "This alternative is already in the decision queue." } }, 200, corsHeaders);
+      }
+      if (capability === "reasoning.alternative.simulate") {
+        const aiKey = Deno.env.get("LOVABLE_API_KEY");
+        if (!aiKey) return jsonResponse({ error: "Lovable AI is not configured" }, 503, corsHeaders);
+        const { data: trace } = await db.from("woic_reasoning_traces").select("question,conclusion,evidence").eq("agency_id", agencyId).eq("id", review.trace_id).maybeSingle();
+        if (!trace) return jsonResponse({ error: "Source conclusion not found" }, 404, corsHeaders);
+        const { data: sim, error: simError } = await db.from("woic_reasoning_simulations").insert({ agency_id: agencyId, review_id: reviewId, item_id: itemId, requested_by: auth.user.id }).select().single();
+        if (simError) return jsonResponse({ error: simError.code === "23505" ? "A simulation is already running for this alternative" : simError.message }, simError.code === "23505" ? 409 : 500, corsHeaders);
+        await db.from("woic_reasoning_review_actions").upsert({ agency_id: agencyId, review_id: reviewId, actor_id: auth.user.id, capability, item_id: itemId }, { onConflict: "review_id,capability,item_id", ignoreDuplicates: true });
+        const evidence = rows(redact(trace.evidence));
+        try {
+          const ai = createReviewAI(aiKey, req.signal);
+          const out = await ai.call(PRIMARY_MODEL, simulationSchema, instructions + " Simulate what would plausibly follow if this alternative were adopted instead of the original conclusion. This is a hypothetical projection, not an observed outcome. Cite supplied evidence indices only; use UNKNOWN likelihood when evidence does not support one.", { question: trace.question, original: trace.conclusion, alternative: item.alternative ?? item.explanation, evidence: evidence.map((e, index) => ({ ...e, index })) });
+          const result = { ...out, projected_effects: out.projected_effects.map(e => { const cited = validateRefs(e.evidence_indices, evidence); return { ...e, evidence: cited, likelihood: cited.length ? e.likelihood : "UNKNOWN" }; }), hypothetical: true, model: PRIMARY_MODEL, gateway_run_id: ai.run.getRunId() };
+          await db.from("woic_reasoning_simulations").update({ status: "completed", result: redact(result), completed_at: new Date().toISOString() }).eq("id", sim.id);
+          return jsonResponse({ data: { simulation_id: sim.id, status: "COMPLETED", message: `Simulation finished: ${out.verdict}. Results are hypothetical.` } }, 200, corsHeaders);
+        } catch (e) {
+          const message = e instanceof Error ? e.message : "Simulation failed";
+          await db.from("woic_reasoning_simulations").update({ status: "failed", error: message, completed_at: new Date().toISOString() }).eq("id", sim.id);
+          return jsonResponse({ error: message }, e instanceof ReviewGatewayError ? e.status : 502, corsHeaders);
+        }
+      }
       const { error: actionError } = await db.from("woic_reasoning_review_actions").upsert({ agency_id: agencyId, review_id: reviewId, actor_id: auth.user.id, capability, item_id: itemId }, { onConflict: "review_id,capability,item_id", ignoreDuplicates: true });
       if (actionError) throw new Error(actionError.message);
       return jsonResponse({ data: { status: "HUMAN_REVIEW_REQUIRED", handoff_status: "RECORDED", message: "Request recorded for human review; no downstream action was executed." } }, 200, corsHeaders);

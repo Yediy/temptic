@@ -10984,6 +10984,54 @@ export type Database = {
           },
         ]
       }
+      woic_reasoning_simulations: {
+        Row: {
+          agency_id: string
+          completed_at: string | null
+          created_at: string
+          error: string | null
+          id: string
+          item_id: string
+          requested_by: string
+          result: Json | null
+          review_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          completed_at?: string | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          item_id: string
+          requested_by: string
+          result?: Json | null
+          review_id: string
+          status?: string
+        }
+        Update: {
+          agency_id?: string
+          completed_at?: string | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          item_id?: string
+          requested_by?: string
+          result?: Json | null
+          review_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "woic_reasoning_simulations_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: false
+            referencedRelation: "woic_reasoning_reviews"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       woic_reasoning_steps: {
         Row: {
           agency_id: string
