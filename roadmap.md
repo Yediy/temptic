@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Show agreed worker pay and client bill rates throughout contracts, assignments and ticket creation; 24 tests pass and the live ticket snapshot trigger copies both rates from the contract
+- [ ] Verify the updated contract-to-ticket screens while signed in — blocked: external Supabase sign-in session cannot be supplied by Lovable
 - [x] Add one time-ticket screen: worker, client, contracted assignment, agreed pay, worked hours, then submit for approval
 - [x] Confirm a live payroll CSV from that ticket — verified the downloaded CSV contains the approved ticket and $320 USD payable
 - [x] Build pay-period payroll review with approved hours, overtime, deductions and net-pay CSV calculations

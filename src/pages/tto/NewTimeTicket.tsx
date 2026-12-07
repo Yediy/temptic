@@ -11,6 +11,8 @@ import { useContractCatalog, useContracts, useContractAssignments, useCreateCont
 import { useTtoSubmit } from "@/hooks/tto/use-tto";
 import { oneYearEndDate } from "@/lib/tto/contract-validation";
 import { billRateFromMarkup } from "../../../supabase/functions/_shared/contract-invoice";
+import { ContractRateSummary } from "@/components/tto/ContractRateSummary";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { shiftFromHours } from "@/lib/tto/ticket-entry";
 
 const NEW = "new";
@@ -20,6 +22,7 @@ export default function NewTimeTicket() {
   const createContract = useCreateContract(); const createAssignment = useCreateContractAssignment(); const createTicket = useCreateContractTicket(); const submit = useTtoSubmit();
   const [worker, setWorker] = useState(""); const [client, setClient] = useState(""); const [assignmentId, setAssignmentId] = useState("");
   const [supervisor, setSupervisor] = useState(""); const [work, setWork] = useState(""); const [pay, setPay] = useState(""); const [currency, setCurrency] = useState("USD"); const [markup, setMarkup] = useState("");
+  const [bill, setBill] = useState(""); const [billMode, setBillMode] = useState("rate");
   const [startsOn, setStartsOn] = useState(""); const [endsOn, setEndsOn] = useState("");
   const [workDate, setWorkDate] = useState(""); const [startTime, setStartTime] = useState(""); const [hours, setHours] = useState(""); const [zone, setZone] = useState("America/New_York");
   const [done, setDone] = useState<string | null>(null); const [busy, setBusy] = useState(false);
@@ -29,6 +32,7 @@ export default function NewTimeTicket() {
   const chosen = matching.find(a => a.id === assignmentId);
   const supervisors = (catalog.data?.supervisors ?? []).filter(s => s.client_id === client && s.email);
   const isNew = assignmentId === NEW;
+  const selectedContract = contractFor(chosen?.contract_id ?? null);
   const agreed = isNew ? (pay ? `${Number(pay).toFixed(2)} ${currency}/h` : "—") : chosen ? `${Number(contractFor(chosen.contract_id)?.pay_rate).toFixed(2)} ${contractFor(chosen.contract_id)?.currency}/h` : "—";
   const estimate = (() => { const c = isNew ? { pay_rate: Number(pay), currency } : contractFor(chosen?.contract_id ?? null); const h = Number(hours); return c && h > 0 && Number(c.pay_rate) > 0 ? `${(h * Number(c.pay_rate)).toFixed(2)} ${c.currency}` : null; })();
 
@@ -38,7 +42,7 @@ export default function NewTimeTicket() {
       const shift = shiftFromHours(workDate, startTime, Number(hours), zone);
       let assignment = assignmentId;
       if (isNew) {
-        const contractId = await createContract.mutateAsync({ reference: `${catalog.data?.clients.find(c => c.id === client)?.company_name ?? "Client"} · ${work.trim().slice(0, 80)}`, client_id: client, site_id: null, supervisor_id: supervisor, work_details: work, pay_rate: Number(pay), bill_rate: markup ? billRateFromMarkup(Number(pay), Number(markup)) : null, currency, starts_on: startsOn, ends_on: endsOn || null });
+        const contractId = await createContract.mutateAsync({ reference: `${catalog.data?.clients.find(c => c.id === client)?.company_name ?? "Client"} · ${work.trim().slice(0, 80)}`, client_id: client, site_id: null, supervisor_id: supervisor, work_details: work, pay_rate: Number(pay), bill_rate: billMode === "rate" ? (bill ? Number(bill) : null) : (markup ? billRateFromMarkup(Number(pay), Number(markup)) : null), currency, starts_on: startsOn, ends_on: endsOn || null });
         assignment = await createAssignment.mutateAsync({ contract_id: contractId, worker_id: worker, starts_on: startsOn, ends_on: endsOn || null });
       }
       const ticketId = await createTicket.mutateAsync({ assignment_id: assignment, work_date: workDate, ...shift });
@@ -63,11 +67,12 @@ export default function NewTimeTicket() {
       <div className="sm:col-span-2"><Label>Contract supervisor (approves the ticket)</Label><Select value={supervisor} onValueChange={setSupervisor}><SelectTrigger aria-label="Contract supervisor"><SelectValue placeholder={supervisors.length ? "Choose supervisor" : "This client has no supervisor with an email"} /></SelectTrigger><SelectContent>{supervisors.map(s => <SelectItem key={s.id} value={s.id}>{s.first_name} {s.last_name} · {s.email}</SelectItem>)}</SelectContent></Select></div>
       <div className="sm:col-span-2"><Label htmlFor="ticket-work">Contracted work</Label><Textarea id="ticket-work" required maxLength={10000} rows={2} value={work} onChange={e => setWork(e.target.value)} /></div>
       <div><Label htmlFor="ticket-pay">Agreed hourly pay</Label><Input id="ticket-pay" type="number" min="0.01" step="0.01" required value={pay} onChange={e => setPay(e.target.value)} /></div>
-      <div><Label htmlFor="ticket-markup">Client markup %</Label><Input id="ticket-markup" type="number" min="0" max="500" step="0.1" value={markup} onChange={e => setMarkup(e.target.value)} /><p className="mt-1 text-xs text-muted-foreground">{pay && markup ? `Client bill rate: ${(Number(pay) * (1 + Number(markup) / 100)).toFixed(2)} ${currency}/h` : "Needed to invoice the client"}</p></div>
+      <div className="space-y-2"><Label>Client billing</Label><RadioGroup aria-label="Client billing method" value={billMode} onValueChange={setBillMode} className="flex flex-wrap gap-4"><div className="flex items-center gap-2"><RadioGroupItem id="billing-rate" value="rate" /><Label htmlFor="billing-rate">Hourly rate</Label></div><div className="flex items-center gap-2"><RadioGroupItem id="billing-markup" value="markup" /><Label htmlFor="billing-markup">Markup %</Label></div></RadioGroup>{billMode === "rate" ? <><Label htmlFor="ticket-bill">Client hourly bill (optional)</Label><Input id="ticket-bill" type="number" min="0.01" step="0.01" value={bill} onChange={e => setBill(e.target.value)} /></> : <><Label htmlFor="ticket-markup">Client markup %</Label><Input id="ticket-markup" type="number" min="0" max="500" step="0.1" value={markup} onChange={e => setMarkup(e.target.value)} /><p className="text-xs text-muted-foreground">{pay && markup ? `Client hourly bill: ${(Number(pay) * (1 + Number(markup) / 100)).toFixed(2)} ${currency}/h` : "Not agreed"}</p></>}</div>
       <div><Label>Currency</Label><Select value={currency} onValueChange={setCurrency}><SelectTrigger aria-label="Currency"><SelectValue /></SelectTrigger><SelectContent>{["USD", "CAD", "MXN", "EUR", "GBP"].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
       <div><Label htmlFor="ticket-starts">Contract starts</Label><Input id="ticket-starts" type="date" required value={startsOn} onChange={e => { setStartsOn(e.target.value); setEndsOn(oneYearEndDate(e.target.value)); }} /></div>
       <div><Label htmlFor="ticket-ends">Contract ends</Label><Input id="ticket-ends" type="date" min={startsOn} value={endsOn} onChange={e => setEndsOn(e.target.value)} /></div>
     </section>}
+    {!isNew && selectedContract && <ContractRateSummary terms={selectedContract} />}
     <section className="grid gap-4 border-t pt-5 sm:grid-cols-2 lg:grid-cols-4">
       <div><Label htmlFor="ticket-date">Work date</Label><Input id="ticket-date" type="date" required min={chosen?.starts_on ?? (startsOn || undefined)} max={chosen?.ends_on ?? (endsOn || undefined)} value={workDate} onChange={e => setWorkDate(e.target.value)} /></div>
       <div><Label htmlFor="ticket-start">Start time</Label><Input id="ticket-start" type="time" required value={startTime} onChange={e => setStartTime(e.target.value)} /></div>

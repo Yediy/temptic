@@ -39,6 +39,13 @@ describe("contracted pay for time tickets", () => {
     expect(() => agreedRate(terms, "billing")).toThrow("agreed bill");
     expect(agreedRate({ ...terms, bill_rate: 55 }, "billing").amount).toBe(55);
   });
+  it("exports the frozen client bill rate independently of worker pay", () => {
+    const frozen = { ...terms, pay_rate: 40, bill_rate: 60 };
+    const ticket = { id: "ticket-1", work_date: "2026-12-04", regular_hours: 8, overtime_hours: 0, double_time_hours: 0 };
+    const snapshots = new Map([[ticket.id, frozen]]);
+    expect(buildContractExport("payroll", [ticket], snapshots, new Map()).totals.grand_total).toBe(320);
+    expect(buildContractExport("billing", [ticket], snapshots, new Map()).totals.grand_total).toBe(480);
+  });
   it("honors inclusive effective-date bounds", () => {
     expect(withinEffectiveDates("2026-11-28", "2026-11-28", "2026-11-30")).toBe(true);
     expect(withinEffectiveDates("2026-11-27", "2026-11-28", "2026-11-30")).toBe(false);
