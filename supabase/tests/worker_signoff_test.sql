@@ -1,0 +1,51 @@
+BEGIN;
+DO $$
+DECLARE
+ actor uuid; worker_user uuid; worker uuid; source public.tto_contracts;
+ contract uuid; assignment uuid; ticket uuid; result jsonb; denied boolean;
+ l public.tto_worker_signoff_links; t public.tto_time_tickets; count_before integer;
+BEGIN
+ SELECT c.* INTO source FROM public.tto_contracts c
+ WHERE EXISTS(SELECT 1 FROM public.workers w WHERE w.agency_id=c.agency_id AND w.is_active AND w.user_id IS NOT NULL AND private.has_role(w.user_id,'worker_user')) LIMIT 1;
+ SELECT user_id INTO actor FROM public.agency_members WHERE agency_id=source.agency_id AND is_active AND role::text IN ('agency_admin','agency_owner') LIMIT 1;
+ SELECT id,user_id INTO worker,worker_user FROM public.workers WHERE agency_id=source.agency_id AND is_active AND user_id IS NOT NULL AND private.has_role(user_id,'worker_user') LIMIT 1;
+ IF actor IS NULL OR worker_user IS NULL THEN RAISE EXCEPTION 'A real agency and linked worker account are needed for this rollback-only test'; END IF;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
+ contract:=public.create_tto_contract(source.agency_id,'Rollback worker sign-off fixture',source.client_id,source.site_id,source.supervisor_id,'Rollback-only hours confirmation',40,60,'USD','2026-12-01','2027-11-30');
+ assignment:=public.create_tto_assignment(contract,worker,'2026-12-01','2027-11-30');
+ ticket:=public.create_contracted_time_ticket(assignment,'2026-12-03','2026-12-03T13:00:00Z','2026-12-03T21:00:00Z');
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('role','service_role')::text,true);
+ UPDATE public.tto_time_tickets SET status='submitted',regular_hours=8 WHERE id=ticket;
+ result:=public.issue_tto_worker_signoff(ticket,actor,repeat('a',64));
+ SELECT * INTO l FROM public.tto_worker_signoff_links WHERE id=(result->>'link_id')::uuid;
+ SELECT * INTO t FROM public.tto_time_tickets WHERE id=ticket;
+ IF private.worker_signoff_link_state(l,t,l.expires_at)<>'expired' THEN RAISE EXCEPTION 'An unused link must expire at its exact expiry'; END IF;
+ IF l.expires_at<>l.created_at+interval '72 hours' THEN RAISE EXCEPTION 'Worker links must expire in 72 hours'; END IF;
+ denied:=false; BEGIN PERFORM public.act_tto_worker_signoff(repeat('a',64),actor,true); EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
+ IF NOT denied THEN RAISE EXCEPTION 'An agency admin must not sign as a worker'; END IF;
+ denied:=false; BEGIN PERFORM public.act_tto_worker_signoff(repeat('a',64),'00000000-0000-0000-0000-000000000000',true); EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
+ IF NOT denied THEN RAISE EXCEPTION 'A forwarded link must reject an unrelated account'; END IF;
+ result:=public.act_tto_worker_signoff(repeat('a',64),worker_user,false);
+ IF result->>'state'<>'active' OR result->'ticket'->>'regular_hours'<>'8.00' AND result->'ticket'->>'regular_hours'<>'8' THEN RAISE EXCEPTION 'The worker must read their exact recorded eight hours'; END IF;
+ IF result->'ticket' ?| ARRAY['bill_rate','supervisor_notes','client_name','supervisor_email'] THEN RAISE EXCEPTION 'Worker responses must not expose client or supervisor data'; END IF;
+ result:=public.issue_tto_worker_signoff(ticket,actor,repeat('b',64));
+ IF public.act_tto_worker_signoff(repeat('a',64),worker_user,false)->>'state'<>'revoked' THEN RAISE EXCEPTION 'Sending a new link must revoke the older unused link'; END IF;
+ result:=public.act_tto_worker_signoff(repeat('b',64),worker_user,true);
+ IF result->>'worker_signoff_status'<>'approved' OR result->>'ticket_status'<>'submitted' THEN RAISE EXCEPTION 'Worker approval must not approve payroll or bypass the supervisor'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.tto_time_tickets WHERE id=ticket AND worker_signed_by=worker_user AND worker_signed_at IS NOT NULL AND approved_at IS NULL) THEN RAISE EXCEPTION 'The worker identity and timestamp must be recorded separately'; END IF;
+ SELECT count(*) INTO count_before FROM public.tto_audit_events WHERE time_ticket_id=ticket AND action='worker_signoff.approved';
+ PERFORM public.act_tto_worker_signoff(repeat('b',64),worker_user,true);
+ IF (SELECT count(*) FROM public.tto_audit_events WHERE time_ticket_id=ticket AND action='worker_signoff.approved')<>count_before OR count_before<>1 THEN RAISE EXCEPTION 'Double-clicking must not create a second approval'; END IF;
+ IF EXISTS(SELECT 1 FROM public.tto_payroll_batches WHERE ticket=ANY(ticket_ids)) THEN RAISE EXCEPTION 'Worker approval alone must never create a payable batch'; END IF;
+ UPDATE public.tto_time_tickets SET regular_hours=7 WHERE id=ticket;
+ IF public.act_tto_worker_signoff(repeat('b',64),worker_user,false)->>'state'<>'stale' THEN RAISE EXCEPTION 'Changed hours must invalidate the confirmation'; END IF;
+ denied:=false; BEGIN PERFORM public.act_tto_worker_signoff(repeat('b',64),worker_user,true); EXCEPTION WHEN OTHERS THEN denied:=true; END;
+ IF NOT denied THEN RAISE EXCEPTION 'Stale hours must never be reapproved using an old link'; END IF;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
+ denied:=false; BEGIN UPDATE public.tto_time_tickets SET worker_signoff_status='approved',worker_signed_at=now(),worker_signed_by=actor WHERE id=ticket; EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
+ IF NOT denied THEN RAISE EXCEPTION 'Browser updates must not forge worker approval'; END IF;
+ IF has_table_privilege('authenticated','public.tto_worker_signoff_links','SELECT') OR has_table_privilege('anon','public.tto_worker_signoff_links','SELECT') THEN RAISE EXCEPTION 'Link hashes must not be readable by visitors or authenticated users'; END IF;
+ IF has_function_privilege('authenticated','public.act_tto_worker_signoff(text,uuid,boolean)','EXECUTE') OR has_function_privilege('anon','public.act_tto_worker_signoff(text,uuid,boolean)','EXECUTE') THEN RAISE EXCEPTION 'Worker action RPC must remain service-only'; END IF;
+END $$;
+SELECT 'worker sign-off ownership, expiry, replacement, privacy, idempotency, status and stale-hours checks passed' AS result;
+ROLLBACK;

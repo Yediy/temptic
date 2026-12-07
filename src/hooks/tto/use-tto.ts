@@ -16,6 +16,8 @@ export type TtoTicket = {
   actual_start: string | null;
   actual_end: string | null;
   status: string;
+  worker_signoff_status?: string;
+  worker_signed_at?: string | null;
   regular_hours: number;
   overtime_hours: number;
   double_time_hours: number;

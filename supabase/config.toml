@@ -22,3 +22,7 @@ project_id = "nwyjqphqszonzlulezsq"
 
   [functions.tto-approval-link]
     verify_jwt = false
+  [functions.tto-worker-signoff]
+    verify_jwt = false
+  [functions.tto-send-worker-signoff]
+    verify_jwt = false

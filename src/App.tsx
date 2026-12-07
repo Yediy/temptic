@@ -52,6 +52,7 @@ import ClientResetPassword from "@/pages/auth/ClientResetPassword";
 
 // Worker pages
 import WorkerTickets from "@/pages/worker/WorkerTickets";
+import WorkerSignoff from "@/pages/worker/WorkerSignoff";
 import WorkerScreening, { WorkerScreeningDocument } from "@/pages/worker/WorkerScreening";
 import WorkerHours from "@/pages/worker/WorkerHours";
 import WorkerCheckIn from "@/pages/worker/WorkerCheckIn";
@@ -412,6 +413,7 @@ const App = () => (
             <Route path="/login" element={<LoginRedirect />} />
             <Route path="/client/login" element={<ClientLogin />} />
             <Route path="/worker/login" element={<WorkerLogin />} />
+            <Route path="/worker/sign-off" element={<WorkerSignoff />} />
             <Route path="/register" element={<Register />} />
             <Route path="/unauthorized" element={<Unauthorized />} />
             <Route path="/client/onboarding/:token" element={<ClientOnboarding />} />
@@ -931,6 +933,7 @@ const App = () => (
             <Route element={<ProtectedRoute allowedRoles={["worker_user"]} redirectTo="/worker/login" />}>
               <Route element={<WorkerLayout />}>
                 <Route path="/worker" element={<WorkerTickets />} />
+                <Route path="/worker/time-tickets" element={<WorkerTimeCenter />} />
                 <Route path="/worker/hours" element={<WorkerHours />} />
                 <Route path="/worker/checkin/:siteId" element={<WorkerCheckIn />} />
                 <Route path="/worker/onboarding" element={<WorkerOnboarding />} />

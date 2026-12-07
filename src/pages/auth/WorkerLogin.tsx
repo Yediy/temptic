@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
+import { workerSignoffReturnPath } from "@/lib/tto/worker-signoff";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +11,7 @@ import { HardHat, ArrowRight } from "lucide-react";
 export default function WorkerLogin() {
   const { signIn } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -24,7 +26,7 @@ export default function WorkerLogin() {
     if (error) {
       setError(error);
     } else {
-      navigate("/worker");
+      navigate(workerSignoffReturnPath(location.state?.returnTo));
     }
   };
 

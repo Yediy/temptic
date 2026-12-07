@@ -8301,6 +8301,9 @@ export type Database = {
           work_date: string
           worker_id: string
           worker_notes: string | null
+          worker_signed_at: string | null
+          worker_signed_by: string | null
+          worker_signoff_status: string
         }
         ComputedFields: never
         Insert: {
@@ -8331,6 +8334,9 @@ export type Database = {
           work_date: string
           worker_id: string
           worker_notes?: string | null
+          worker_signed_at?: string | null
+          worker_signed_by?: string | null
+          worker_signoff_status?: string
         }
         Update: {
           actual_end?: string | null
@@ -8360,8 +8366,65 @@ export type Database = {
           work_date?: string
           worker_id?: string
           worker_notes?: string | null
+          worker_signed_at?: string | null
+          worker_signed_by?: string | null
+          worker_signoff_status?: string
         }
         Relationships: []
+      }
+      tto_worker_signoff_links: {
+        Row: {
+          agency_id: string
+          created_at: string
+          created_by: string
+          expires_at: string
+          hours_snapshot: NonNullable<Json>
+          id: string
+          revoked_at: string | null
+          time_ticket_id: string
+          token_hash: string
+          used_at: string | null
+          worker_id: string
+          worker_user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          created_at?: string
+          created_by: string
+          expires_at: string
+          hours_snapshot: NonNullable<Json>
+          id?: string
+          revoked_at?: string | null
+          time_ticket_id: string
+          token_hash: string
+          used_at?: string | null
+          worker_id: string
+          worker_user_id: string
+        }
+        Update: {
+          agency_id?: string
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          hours_snapshot?: NonNullable<Json>
+          id?: string
+          revoked_at?: string | null
+          time_ticket_id?: string
+          token_hash?: string
+          used_at?: string | null
+          worker_id?: string
+          worker_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tto_worker_signoff_links_time_ticket_id_fkey"
+            columns: ["time_ticket_id"]
+            isOneToOne: false
+            referencedRelation: "tto_time_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       ttos_action_ledger: {
         Row: {
@@ -12014,6 +12077,10 @@ export type Database = {
       }
     }
     Functions: {
+      act_tto_worker_signoff: {
+        Args: { _actor_id: string; _approve?: boolean; _token_hash: string }
+        Returns: Json
+      }
       check_rate_limit: {
         Args: { _key: string; _max_requests: number; _window_seconds: number }
         Returns: boolean
@@ -12077,6 +12144,10 @@ export type Database = {
         }
         Returns: Json
       }
+      finish_tto_worker_signoff_delivery: {
+        Args: { _actor_id: string; _link_id: string; _sent: boolean }
+        Returns: undefined
+      }
       get_screening_document: {
         Args: { _record_id: string; _record_type: string }
         Returns: string
@@ -12084,6 +12155,10 @@ export type Database = {
       has_module_access: {
         Args: { _module: string; _user_id: string }
         Returns: boolean
+      }
+      issue_tto_worker_signoff: {
+        Args: { _actor_id: string; _ticket_id: string; _token_hash: string }
+        Returns: Json
       }
       log_screening_access: {
         Args: { _context?: string; _record_ids: string[]; _record_type: string }

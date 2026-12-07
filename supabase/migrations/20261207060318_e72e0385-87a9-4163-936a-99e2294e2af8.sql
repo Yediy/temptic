@@ -1,0 +1,1 @@
+CREATE POLICY worker_signoff_service_only ON public.tto_worker_signoff_links FOR ALL TO service_role USING (true) WITH CHECK (true);

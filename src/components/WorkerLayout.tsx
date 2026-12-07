@@ -8,6 +8,7 @@ import { useOfflineAutoSync } from "@/hooks/use-offline-punches";
 
 const navItems = [
   { label: "My Tickets", icon: FileText, path: "/worker" },
+  { label: "Time tickets", icon: Clock, path: "/worker/time-tickets" },
   { label: "My Hours", icon: Clock, path: "/worker/hours" },
   { label: "Onboarding", icon: ClipboardCheck, path: "/worker/onboarding" },
   { label: "Screening", icon: ShieldCheck, path: "/worker/screening" },

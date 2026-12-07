@@ -8,6 +8,7 @@ import { useContractTickets } from "@/hooks/tto/use-contract-workflow";
 import { toast } from "sonner";
 import { TicketEvidencePanel } from "@/components/tto/TicketEvidencePanel";
 import { supabase } from "@/integrations/supabase/client";
+import { WorkerSignoffControl } from "@/components/tto/WorkerSignoffControl";
 
 export default function SupervisorApprovalCenter() {
   const { data: queue, isLoading } = useTtoTickets({ status: "submitted" });
@@ -79,6 +80,7 @@ export default function SupervisorApprovalCenter() {
             <p role="alert" className="border-y py-3 text-sm text-destructive">Contract terms are missing. This ticket cannot be approved.</p>
           )}
           <TicketEvidencePanel ticketId={t.id} mode="reviewer" />
+          <WorkerSignoffControl ticketId={t.id} ticketStatus={t.status} status={t.worker_signoff_status} />
           <Textarea placeholder="Comment (optional)" rows={2} value={comments[t.id] ?? ""} onChange={(e) => setComments({ ...comments, [t.id]: e.target.value })} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={decide.isPending || !terms} onClick={() => act(t.id, "approve")}>Approve</Button>
