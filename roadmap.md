@@ -1,13 +1,13 @@
 # Roadmap
 - [x] Add one time-ticket screen: worker, client, contracted assignment, agreed pay, worked hours, then submit for approval
-- [ ] Confirm a live payroll CSV from that ticket — blocked: supervisor approval and authorized sign-in required
+- [x] Confirm a live payroll CSV from that ticket — verified the downloaded CSV contains the approved ticket and $320 USD payable
 - [x] Build pay-period payroll review with approved hours, overtime, deductions and net-pay CSV calculations
 - [x] Verify payroll calculations and deduction permissions with 26 automated checks and rollback-only payroll safety checks
-- [ ] Review and export live payroll while signed in — blocked: no approved contracted time exists, and sandbox sign-in is unavailable
+- [x] Review and export live payroll while signed in — exported November 30–December 6 with pay date December 7 and verified the CSV download
 - [x] Build agency contract and assignment screens, with ticket creation from immutable agreed terms
-- [ ] Create the first Prostaffing framing contract for Bill Nue and Acme Builders LLC at the user's agreed $40/hour, for one year in Eastern time — blocked: the contract start date remains unspecified
+- [x] Create the first Prostaffing framing contract for Bill Nue and Acme Builders LLC at the user's agreed $40/hour, December 1, 2026–November 30, 2027, in Eastern time
 - [x] Connect contracted pay/currency to payroll preparation and CSV export; regression tests cover the $40 CSV, one-year dates and Eastern work times, and rollback-only approval/privacy SQL checks pass
-- [ ] Approve and export a real contracted ticket — blocked: actual shift date, clock-in/out times and authorized signed-in approver required; the one-year contract term is not worked hours, and sandbox cannot sign into the externally managed backend
+- [x] Approve and export the contracted ticket for Bill Nue's user-authorized December 4, 2026, 8:00 AM–4:00 PM Eastern shift; approval and CSV audits verified
 - [x] Connect Twilio and configure the existing SMS-enabled sending number for time-approval links; redeploy sending service
 - [ ] Send a real approval text and verify ticket status — blocked: no contract or time tickets exist, Acme supervisor Jane Doe has no mobile number, and she must perform the approval herself
 - [x] Build 6.3A reasoning service: two-model critical reviews, disagreements, contradictions; live AI calls and privacy checks pass
@@ -23,4 +23,5 @@
 - [ ] Enable leaked-password protection — blocked: owner must enable external Supabase authentication setting (Pro or higher)
 - [x] Build worker screening report/consent pages with audited versioned reads, signing and downloads; seven UI/logic checks pass
 - [ ] Run screening document SQL lifecycle test and signed-in download check — blocked: external session unavailable and no screening records exist
-- [ ] Run a live payroll and client invoice — blocked: approved contracted ticket needed (contract start date, worked hours, supervisor approval)
+- [x] Run a live payroll — approved contracted ticket exported and CSV totals verified
+- [ ] Generate a client invoice — blocked: no agreed client bill rate or markup was provided

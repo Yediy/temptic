@@ -4,14 +4,17 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { useTtoTickets, useTtoDecision, useTtoValidate } from "@/hooks/tto/use-tto";
+import { useContractTickets } from "@/hooks/tto/use-contract-workflow";
 import { toast } from "sonner";
 import { TicketEvidencePanel } from "@/components/tto/TicketEvidencePanel";
 import { supabase } from "@/integrations/supabase/client";
 
 export default function SupervisorApprovalCenter() {
   const { data: queue, isLoading } = useTtoTickets({ status: "submitted" });
+  const contracted = useContractTickets();
   const decide = useTtoDecision();
   const validate = useTtoValidate();
+  const termsByTicket = new Map((contracted.data?.terms ?? []).map((terms) => [terms.time_ticket_id, terms]));
   const [comments, setComments] = useState<Record<string, string>>({});
 
   const runValidate = async () => {
@@ -44,7 +47,10 @@ export default function SupervisorApprovalCenter() {
       </div>
       {isLoading && <div className="text-sm text-muted-foreground">Loading…</div>}
       {!isLoading && queue?.length === 0 && <Card className="p-6 text-center text-sm text-muted-foreground">Nothing awaiting approval.</Card>}
-      {queue?.map((t) => (
+      {contracted.error && <p role="alert" className="text-sm text-destructive">{contracted.error.message}</p>}
+      {queue?.map((t) => {
+        const terms = termsByTicket.get(t.id);
+        return (
         <Card key={t.id} className="p-4 space-y-3">
           <div className="flex items-start justify-between">
             <div>
@@ -60,17 +66,30 @@ export default function SupervisorApprovalCenter() {
             </div>
             <Badge>{t.status}</Badge>
           </div>
+          {terms ? (
+            <section aria-label="Frozen contract terms" className="space-y-1 border-y py-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">{terms.contract_reference}</span>
+                <Badge variant="outline">Terms locked</Badge>
+              </div>
+              <p>{terms.worker_name} · {terms.client_name}</p>
+              <p className="font-mono text-xs">Agreed pay: {Number(terms.pay_rate).toFixed(2)} {terms.currency}/hour</p>
+            </section>
+          ) : (
+            <p role="alert" className="border-y py-3 text-sm text-destructive">Contract terms are missing. This ticket cannot be approved.</p>
+          )}
           <TicketEvidencePanel ticketId={t.id} mode="reviewer" />
           <Textarea placeholder="Comment (optional)" rows={2} value={comments[t.id] ?? ""} onChange={(e) => setComments({ ...comments, [t.id]: e.target.value })} />
-          <div className="flex gap-2">
-            <Button size="sm" onClick={() => act(t.id, "approve")}>Approve</Button>
-            <Button size="sm" variant="outline" onClick={() => act(t.id, "correction")}>Request Correction</Button>
-            <Button size="sm" variant="destructive" onClick={() => act(t.id, "reject")}>Reject</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={decide.isPending || !terms} onClick={() => act(t.id, "approve")}>Approve</Button>
+            <Button size="sm" variant="outline" disabled={decide.isPending || !terms} onClick={() => act(t.id, "correction")}>Request Correction</Button>
+            <Button size="sm" variant="destructive" disabled={decide.isPending || !terms} onClick={() => act(t.id, "reject")}>Reject</Button>
             <Button size="sm" variant="ghost" onClick={() => sendLink(t.id, ["email"])}>Email link</Button>
             <Button size="sm" variant="ghost" onClick={() => sendLink(t.id, ["sms"])}>Text link</Button>
           </div>
         </Card>
-      ))}
+        );
+      })}
     </div>
   );
 }

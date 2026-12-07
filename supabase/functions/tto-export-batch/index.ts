@@ -16,6 +16,36 @@ Deno.serve(withSentry("tto-export-batch", async (req) => {
   const auth = await requireUser(req, corsHeaders);
   if (auth instanceof Response) return auth;
 
+  if (req.method === "GET") {
+    const url = new URL(req.url);
+    const kind = url.searchParams.get("kind");
+    const batchId = url.searchParams.get("batch_id") ?? "";
+    if ((kind !== "payroll" && kind !== "billing") || !/^[0-9a-f-]{36}$/i.test(batchId)) {
+      return jsonResponse({ error: "kind and batch_id required", code: "bad_request" }, 400, corsHeaders);
+    }
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const table = kind === "payroll" ? "tto_payroll_batches" : "tto_billing_batches";
+    const { data: batch, error } = await admin.from(table).select("*").eq("id", batchId).maybeSingle();
+    if (error) return jsonResponse({ error: error.message }, 500, corsHeaders);
+    if (!batch) return jsonResponse({ error: "Batch not found", code: "not_found" }, 404, corsHeaders);
+    if (!(await hasAgencyRole(admin, auth.user.id, batch.agency_id, kind === "payroll" ? TTO_PAYROLL : TTO_BILLING))) {
+      return jsonResponse({ error: "You don't have access to download this batch", code: "forbidden" }, 403, corsHeaders);
+    }
+    if (!batch.file_path) return jsonResponse({ error: "Export file not ready", code: "not_ready" }, 409, corsHeaders);
+    const { data: file, error: downloadError } = await admin.storage.from("tto-exports").download(batch.file_path);
+    if (downloadError || !file) return jsonResponse({ error: downloadError?.message ?? "Export file unavailable" }, 500, corsHeaders);
+    await admin.from("tto_audit_events").insert({
+      agency_id: batch.agency_id, actor_id: auth.user.id, actor_kind: "agency",
+      action: `${kind}.batch_downloaded`, updated_value: { batch_id: batchId },
+    });
+    return new Response(file, { headers: {
+      ...corsHeaders,
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${kind}-${batch.period_start}.csv"`,
+      "Cache-Control": "private, no-store",
+    } });
+  }
+
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return jsonResponse({ error: "Invalid JSON", code: "bad_request" }, 400, corsHeaders); }
   const kind = body.kind === "billing" ? "billing" : body.kind === "payroll" ? "payroll" : null;

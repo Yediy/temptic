@@ -29,10 +29,29 @@ export function BatchList({ kind, batches, onReview }: { kind: "payroll" | "bill
   });
 
   const download = async (b: Batch) => {
-    const name = `${kind}-${String(b.period_start)}.csv`;
-    const { data, error } = await supabase.storage.from("tto-exports").createSignedUrl(String(b.file_path), 60, { download: name });
-    if (error || !data) return toast.error("File unavailable");
-    window.location.assign(data.signedUrl);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("Sign in again to download this export");
+      const query = new URLSearchParams({ kind, batch_id: b.id });
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/tto-export-batch?${query}`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!response.ok) {
+        let message = "File unavailable";
+        try { message = (await response.json()).error ?? message; } catch { /* ignore non-JSON errors */ }
+        throw new Error(message);
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${kind}-${String(b.period_start)}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "File unavailable");
+    }
   };
 
   if (!batches.length) return <p className="border-y py-6 text-center text-sm text-muted-foreground">No payroll batches yet.</p>;
