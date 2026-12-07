@@ -1,6 +1,7 @@
 # Roadmap
 - [x] Recheck real payroll records and provide a clearly labeled saved-export CSV summary: Bill Nue, 8 hours at $40, $320 USD net
-- [ ] Add an agreed client bill rate, approve a new worked ticket and generate a new export — blocked: client bill rate and new worked shift are unanswered; external agency sign-in is unavailable, and the existing ticket has already been exported
+- [ ] Save a successor Acme framing contract with the user-authorized chosen $60/hour USD bill rate and existing $40/hour pay — blocked: creation requires an authenticated agency actor; original contract and exported ticket are immutable and unchanged
+- [x] Provide a labeled example CSV using user-authorized invented December 6, 08:00–16:00 Eastern hours: $320 gross at $40 pay, $480 client charge at chosen $60 bill; 18 calculation tests pass; no approval or real export created
 - [x] Show agreed worker pay and client bill rates throughout contracts, assignments and ticket creation; 24 tests pass and the live ticket snapshot trigger copies both rates from the contract
 - [ ] Verify the updated contract-to-ticket screens while signed in — blocked: external Supabase sign-in session cannot be supplied by Lovable
 - [x] Add one time-ticket screen: worker, client, contracted assignment, agreed pay, worked hours, then submit for approval
