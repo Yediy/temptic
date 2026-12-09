@@ -1,6 +1,6 @@
 # Roadmap
-- [ ] Add worker-only emailed time-ticket sign-off links with ownership checks, one-use approval, stale-link protection and an audited worker approval status
-- [ ] Verify worker sign-off privacy and status rules; exercise the signed-in worker flow when a real session is available
+- [x] Add worker-only emailed time-ticket sign-off links with ownership checks, one-use approval, stale-link protection and an audited worker approval status; rollback-only live checks and 5 unit tests pass
+- [ ] Send a real worker sign-off email and approve it as the worker — blocked: needs a submitted ticket and the worker signing in themselves; sandbox sign-in to the external backend is unavailable
 - [x] Recheck real payroll records and provide a clearly labeled saved-export CSV summary: Bill Nue, 8 hours at $40, $320 USD net
 - [ ] Save a successor Acme framing contract with the user-authorized chosen $60/hour USD bill rate and existing $40/hour pay — blocked: creation requires an authenticated agency actor; original contract and exported ticket are immutable and unchanged
 - [x] Provide a labeled example CSV using user-authorized invented December 6, 08:00–16:00 Eastern hours: $320 gross at $40 pay, $480 client charge at chosen $60 bill; 18 calculation tests pass; no approval or real export created
