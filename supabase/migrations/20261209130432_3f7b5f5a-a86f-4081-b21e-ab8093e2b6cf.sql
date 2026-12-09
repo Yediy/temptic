@@ -1,0 +1,1 @@
+REVOKE ALL ON public.tto_worker_signoff_links FROM PUBLIC, anon, authenticated;
