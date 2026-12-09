@@ -12077,6 +12077,17 @@ export type Database = {
       }
     }
     Functions: {
+      act_tto_supervisor_link: {
+        Args: {
+          _action: string
+          _actor_id: string
+          _comment?: string
+          _ip?: string
+          _token_hash: string
+          _user_agent?: string
+        }
+        Returns: Json
+      }
       act_tto_worker_signoff: {
         Args: { _actor_id: string; _approve?: boolean; _token_hash: string }
         Returns: Json

@@ -68,6 +68,8 @@ Deno.serve(withSentry("tto-send-approval-link", async (req) => {
   if (ticket.site_id) q = q.or(`site_id.eq.${ticket.site_id},site_id.is.null`);
   const { data: signers } = await q;
   if (!signers?.length) return jsonResponse({ error: "No active client supervisors for this ticket", code: "bad_request" }, 400, corsHeaders);
+  // Links are only usable by the supervisor signed in to their own account.
+  if (!signers.some((s) => s.user_id)) return jsonResponse({ error: "The contract supervisor must activate their client account before an approval link can be sent", code: "supervisor_not_activated" }, 409, corsHeaders);
 
   const { data: worker } = await admin.from("workers").select("first_name,last_name").eq("id", ticket.worker_id).maybeSingle();
   const workerName = worker ? `${worker.first_name} ${worker.last_name?.[0] ?? ""}.` : "Worker";
@@ -82,7 +84,7 @@ Deno.serve(withSentry("tto-send-approval-link", async (req) => {
   for (const s of signers) {
     for (const ch of channels) {
       // SMS only goes to supervisors who have activated their own account (verified contact).
-      if (ch === "sms" && !s.user_id) continue;
+      if (!s.user_id) continue;
       const recipient = ch === "email" ? terms.supervisor_email : s.phone;
       if (!recipient) continue;
       const t = token();
@@ -98,8 +100,8 @@ Deno.serve(withSentry("tto-send-approval-link", async (req) => {
           subject: `Approve time: ${workerName} on ${ticket.work_date}`,
           html: `<p>Hi ${esc(s.first_name ?? "")},</p><p>${esc(workerName)} submitted time for <b>${esc(ticket.work_date)}</b> (${esc(hours)}).</p>
 <p><a href="${url}" style="display:inline-block;padding:12px 20px;background:#1e293b;color:#fff;border-radius:6px;text-decoration:none">Review &amp; approve</a></p>
-<p style="color:#64748b;font-size:12px">This link works once and expires in ${TTL_HOURS} hours.</p>`,
-          text: `${workerName} submitted time for ${ticket.work_date} (${hours}). Review: ${url}`,
+<p style="color:#64748b;font-size:12px">You will be asked to sign in to your supervisor account. This link works once and expires in ${TTL_HOURS} hours.</p>`,
+          text: `${workerName} submitted time for ${ticket.work_date} (${hours}). Sign in to review: ${url}`,
         });
         results.push({ channel: ch, recipient, ok: r.ok, detail: r.ok ? "sent" : r.body.slice(0, 200) });
       } else {
